@@ -848,6 +848,19 @@ static copyFunc pickCopyFunc(TIFF *, TIFF *, uint16_t, uint16_t);
 
 /* PODD */
 
+/* Whether libtiff has the codec that tif needs: it may be a plugin that isn't
+ * installed. */
+static int haveCodec(TIFF *tif, uint16_t scheme)
+{
+    const TIFFCodec *c = TIFFFindCODEC(scheme);
+
+    if (TIFFIsCODECConfigured(scheme))
+        return TRUE;
+    TIFFError(TIFFFileName(tif), "%s compression support is not configured",
+              c ? c->name : "Its");
+    return FALSE;
+}
+
 static int tiffcp(TIFF *in, TIFF *out)
 {
     uint16_t bitspersample = 1, samplesperpixel = 1;
@@ -864,10 +877,10 @@ static int tiffcp(TIFF *in, TIFF *out)
         TIFFSetField(out, TIFFTAG_COMPRESSION, compression);
     else
         CopyField(TIFFTAG_COMPRESSION, compression);
-    if (!TIFFIsCODECConfigured(compression))
+    if (!haveCodec(out, compression))
         return FALSE;
     TIFFGetFieldDefaulted(in, TIFFTAG_COMPRESSION, &input_compression);
-    if (!TIFFIsCODECConfigured(input_compression))
+    if (!haveCodec(in, input_compression))
         return FALSE;
     TIFFGetFieldDefaulted(in, TIFFTAG_PHOTOMETRIC, &input_photometric);
     if (input_compression == COMPRESSION_JPEG)
