@@ -215,6 +215,7 @@ struct tiff
     TIFFVoidMethod tif_close;         /* cleanup-on-close routine */
     TIFFSeekMethod tif_seek;          /* position within a strip routine */
     TIFFVoidMethod tif_cleanup;       /* cleanup state routine */
+    TIFFBoolMethod tif_wantsfullstrip; /* whole strip, even for a scanline? */
     TIFFStripMethod tif_defstripsize; /* calculate/constrain strip size */
     TIFFTileMethod tif_deftilesize;   /* calculate/constrain tile size */
     /* returns maximum compression ratio for current compression method */
@@ -526,7 +527,6 @@ extern "C"
 #endif
 #ifdef JPEG_SUPPORT
     extern int TIFFInitJPEG(TIFF *, int);
-    extern int TIFFJPEGIsFullStripRequired(TIFF *);
 #endif
 #ifdef JBIG_SUPPORT
     extern int TIFFInitJBIG(TIFF *, int);

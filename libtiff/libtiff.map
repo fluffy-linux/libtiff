@@ -234,3 +234,20 @@ LIBTIFF_4.7.2 {
     _TIFFMultiplySSize;
     TIFFGetMaxCompressionRatio;
 } LIBTIFF_4.7.1;
+
+/* What libtiff's own plugins call (tif_codec.c).  No interface for others. */
+LIBTIFF_PLUGIN {
+    TIFFFillStrip;
+    TIFFFillTile;
+    TIFFFlushData1;
+    TIFFPredictorCleanup;
+    TIFFPredictorInit;
+    _TIFFMergeFields;
+    _TIFFNoPostDecode;
+    _TIFFSetDefaultCompressionState;
+    _TIFFcallocExt;
+    _TIFFfreeExt;
+    _TIFFmallocExt;
+    _TIFFreallocExt;
+    _TIFFsetByteArrayExt;
+} LIBTIFF_4.7.2;

@@ -290,22 +290,14 @@ static int TIFFFillStripPartial(TIFF *tif, int strip, tmsize_t read_ahead,
     if (restart)
     {
 
-#ifdef JPEG_SUPPORT
-        /* A bit messy since breaks the codec abstraction. Ultimately */
-        /* there should be a function pointer for that, but it seems */
-        /* only JPEG is affected. */
-        /* For JPEG, if there are multiple scans (can generally be known */
-        /* with the  read_ahead used), we need to read the whole strip */
-        if (tif->tif_dir.td_compression == COMPRESSION_JPEG &&
-            (uint64_t)tif->tif_rawcc <
-                TIFFGetStrileByteCount(tif, (uint32_t)strip))
+        /* A codec may need the whole strip, which can generally be known */
+        /* with the read_ahead used: JPEG, if there are multiple scans. */
+        if ((uint64_t)tif->tif_rawcc <
+                TIFFGetStrileByteCount(tif, (uint32_t)strip) &&
+            tif->tif_wantsfullstrip(tif))
         {
-            if (TIFFJPEGIsFullStripRequired(tif))
-            {
-                return TIFFFillStrip(tif, (uint32_t)strip);
-            }
+            return TIFFFillStrip(tif, (uint32_t)strip);
         }
-#endif
 
         return TIFFStartStrip(tif, (uint32_t)strip);
     }

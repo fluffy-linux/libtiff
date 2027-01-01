@@ -73,14 +73,10 @@ target_sources(tiff PRIVATE
         tif_getimage.c
         tif_hash_set.c
         tif_jbig.c
-        tif_jpeg.c
-        tif_jpeg_12.c
         tif_lerc.c
         tif_luv.c
-        tif_lzma.c
         tif_lzw.c
         tif_next.c
-        tif_ojpeg.c
         tif_open.c
         tif_packbits.c
         tif_pixarlog.c
@@ -95,8 +91,36 @@ target_sources(tiff PRIVATE
         tif_warning.c
         tif_webp.c
         tif_write.c
-        tif_zip.c
-        tif_zstd.c)
+        tif_zip.c)
+
+# A codec that links a library of its own is a plugin, which libtiff opens when
+# a file asks for the codec (tif_codec.c).
+function(tiff_plugin name)
+  add_library(tiff-${name} MODULE ${ARGN})
+  target_compile_definitions(tiff-${name} PRIVATE TIFF_DO_NOT_USE_NON_EXT_ALLOC_FUNCTIONS)
+  target_link_libraries(tiff-${name} PRIVATE tiff)
+  target_link_options(tiff-${name} PRIVATE -Wl,-z,defs)
+  if(tiff-install)
+    install(TARGETS tiff-${name} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  endif()
+endfunction()
+
+if(JPEG_SUPPORT)
+  tiff_plugin(jpeg tif_jpeg.c tif_jpeg_12.c tif_ojpeg.c)
+  target_link_libraries(tiff-jpeg PRIVATE JPEG::JPEG)
+  if(JPEG_DUAL_MODE_8_12 AND NOT HAVE_JPEGTURBO_DUAL_MODE_8_12)
+    target_include_directories(tiff-jpeg PRIVATE ${JPEG12_INCLUDE_DIR})
+    target_link_libraries(tiff-jpeg PRIVATE ${JPEG12_LIBRARIES})
+  endif()
+endif()
+if(LZMA_SUPPORT)
+  tiff_plugin(lzma tif_lzma.c)
+  target_link_libraries(tiff-lzma PRIVATE liblzma::liblzma)
+endif()
+if(ZSTD_SUPPORT)
+  tiff_plugin(zstd tif_zstd.c)
+  target_link_libraries(tiff-zstd PRIVATE ZSTD::ZSTD)
+endif()
 
 if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   set_property(SOURCE tif_jpeg.c tif_jpeg12.c PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
@@ -150,14 +174,6 @@ if(ZIP_SUPPORT AND LIBDEFLATE_SUPPORT)
     list(APPEND tiff_libs_private_list "${Deflate_LIBRARY}")
   endif()
 endif()
-if(JPEG_SUPPORT)
-  target_link_libraries(tiff PRIVATE JPEG::JPEG)
-  string(APPEND tiff_requires_private " libjpeg")
-  if(JPEG_DUAL_MODE_8_12 AND NOT HAVE_JPEGTURBO_DUAL_MODE_8_12)
-    target_include_directories(tiff PRIVATE ${JPEG12_INCLUDE_DIR})
-    target_link_libraries(tiff PRIVATE ${JPEG12_LIBRARIES})
-  endif()
-endif()
 if(JBIG_SUPPORT)
   target_link_libraries(tiff PRIVATE JBIG::JBIG)
   list(APPEND tiff_libs_private_list "${JBIG_LIBRARY}")
@@ -169,14 +185,6 @@ if(LERC_SUPPORT)
   else()
     list(APPEND tiff_libs_private_list "${LERC_LIBRARY}")
   endif()
-endif()
-if(LZMA_SUPPORT)
-  target_link_libraries(tiff PRIVATE liblzma::liblzma)
-  string(APPEND tiff_requires_private " liblzma")
-endif()
-if(ZSTD_SUPPORT)
-  target_link_libraries(tiff PRIVATE ZSTD::ZSTD)
-  string(APPEND tiff_requires_private " libzstd")
 endif()
 if(WEBP_SUPPORT)
   target_link_libraries(tiff PRIVATE WebP::webp)
@@ -298,7 +306,12 @@ if(CXX_SUPPORT)
   set_framework_properties(tiffxx tiffxx_HEADERS)
 
   if(tiff-install)
-    install(TARGETS tiffxx EXPORT TiffTargets
+    # Found by a name of its own: it needn't be installed with libtiff.
+    install(EXPORT TiffxxTargets
+            FILE tiffxx-config.cmake
+            NAMESPACE TIFF::
+            DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/tiffxx)
+    install(TARGETS tiffxx EXPORT TiffxxTargets
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
             LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

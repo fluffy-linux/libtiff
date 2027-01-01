@@ -29,7 +29,10 @@
  */
 #include "tiffiop.h"
 
+#include <dlfcn.h>
+
 static int NotConfigured(TIFF *, int);
+static int InitPlugin(TIFF *, int);
 
 #ifndef LZW_SUPPORT
 #define TIFFInitLZW NotConfigured
@@ -45,9 +48,13 @@ static int NotConfigured(TIFF *, int);
 #endif
 #ifndef JPEG_SUPPORT
 #define TIFFInitJPEG NotConfigured
+#else
+#define TIFFInitJPEG InitPlugin
 #endif
 #ifndef OJPEG_SUPPORT
 #define TIFFInitOJPEG NotConfigured
+#else
+#define TIFFInitOJPEG InitPlugin
 #endif
 #ifndef CCITT_SUPPORT
 #define TIFFInitCCITTRLE NotConfigured
@@ -72,9 +79,13 @@ static int NotConfigured(TIFF *, int);
 #endif
 #ifndef LZMA_SUPPORT
 #define TIFFInitLZMA NotConfigured
+#else
+#define TIFFInitLZMA InitPlugin
 #endif
 #ifndef ZSTD_SUPPORT
 #define TIFFInitZSTD NotConfigured
+#else
+#define TIFFInitZSTD InitPlugin
 #endif
 #ifndef WEBP_SUPPORT
 #define TIFFInitWebP NotConfigured
@@ -132,6 +143,64 @@ static int NotConfigured(TIFF *tif, int scheme)
     return (1);
 }
 
+/*
+ * A codec that links a library of its own is a plugin, a shared library beside
+ * libtiff that needn't be installed.  The loader finds it when a file asks for
+ * the codec.
+ */
+static const struct
+{
+    int scheme;
+    const char *library;
+    const char *init;
+} plugins[] = {
+    {COMPRESSION_JPEG, "libtiff-jpeg.so", "TIFFInitJPEG"},
+    {COMPRESSION_OJPEG, "libtiff-jpeg.so", "TIFFInitOJPEG"},
+    {COMPRESSION_LZMA, "libtiff-lzma.so", "TIFFInitLZMA"},
+    {COMPRESSION_ZSTD, "libtiff-zstd.so", "TIFFInitZSTD"},
+};
+
+/* They are named in an ELF note, for what reads which libraries a program
+ * uses: https://uapi-group.org/specifications/specs/elf_dlopen_metadata/ */
+#define PLUGIN_NOTE(name, description)                                         \
+    "{\"feature\":\"" name "\",\"description\":\"" description "\","             \
+    "\"priority\":\"suggested\",\"soname\":[\"libtiff-" name ".so\"]}"
+#define PLUGINS_NOTE                                                           \
+    "[" PLUGIN_NOTE("jpeg", "Pictures compressed with JPEG") "," PLUGIN_NOTE(  \
+        "lzma", "Pictures compressed with LZMA") ","                           \
+        PLUGIN_NOTE("zstd", "Pictures compressed with Zstandard") "]"
+
+__attribute__((used, section(".note.dlopen"), aligned(4))) static const struct
+{
+    uint32_t namesz, descsz, type;
+    char name[4];
+    char desc[(sizeof(PLUGINS_NOTE) + 3) / 4 * 4];
+} plugins_note = {4, sizeof(PLUGINS_NOTE), 0x407c0c0a, "FDO", PLUGINS_NOTE};
+
+/* The plugin's function, or NULL.  A plugin is never closed: the open files
+ * that use it call it. */
+static TIFFInitMethod FindPlugin(int scheme)
+{
+    for (size_t i = 0; i < TIFFArrayCount(plugins); i++)
+    {
+        if (plugins[i].scheme == scheme)
+        {
+            void *library = dlopen(plugins[i].library, RTLD_NOW);
+            return library
+                       ? (TIFFInitMethod)dlsym(library, plugins[i].init)
+                       : NULL;
+        }
+    }
+    return NULL;
+}
+
+static int InitPlugin(TIFF *tif, int scheme)
+{
+    TIFFInitMethod init = FindPlugin(scheme);
+
+    return init ? init(tif, scheme) : NotConfigured(tif, scheme);
+}
+
 /************************************************************************/
 /*                       TIFFIsCODECConfigured()                        */
 /************************************************************************/
@@ -154,6 +223,10 @@ int TIFFIsCODECConfigured(uint16_t scheme)
     if (codec->init == NULL)
     {
         return 0;
+    }
+    if (codec->init == InitPlugin)
+    {
+        return FindPlugin(scheme) != NULL;
     }
     if (codec->init != NotConfigured)
     {

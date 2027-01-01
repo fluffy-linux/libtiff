@@ -139,6 +139,12 @@ static int _TIFFtrue(TIFF *tif)
 }
 static void _TIFFvoid(TIFF *tif) { (void)tif; }
 
+static int _TIFFfalse(TIFF *tif)
+{
+    (void)tif;
+    return (0);
+}
+
 static uint64_t _TIFFDefaultGetMaxCompressionRatio(TIFF *tif)
 {
     (void)tif;
@@ -170,6 +176,7 @@ void _TIFFSetDefaultCompressionState(TIFF *tif)
     tif->tif_close = _TIFFvoid;
     tif->tif_seek = _TIFFNoSeek;
     tif->tif_cleanup = _TIFFvoid;
+    tif->tif_wantsfullstrip = _TIFFfalse;
     tif->tif_defstripsize = _TIFFDefaultStripSize;
     tif->tif_deftilesize = _TIFFDefaultTileSize;
     tif->tif_getmaxcompressionratio = _TIFFDefaultGetMaxCompressionRatio;

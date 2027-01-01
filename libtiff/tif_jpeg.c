@@ -1125,6 +1125,9 @@ static int JPEGSetupDecode(TIFF *tif)
 /* Only reads tif->tif_dir.td_bitspersample, tif->tif_rawdata and */
 /* tif->tif_rawcc members. */
 /* Can be called independently of the usual setup/predecode/decode states */
+#if !defined(FROM_TIF_JPEG_12)
+static
+#endif
 int TIFFJPEGIsFullStripRequired(TIFF *tif)
 {
     int ret;
@@ -2888,6 +2891,9 @@ static void TIFFInitJPEGCommon(TIFF *tif)
     tif->tif_encodetile = JPEGEncode;
     tif->tif_getmaxcompressionratio = JPEGGetMaxCompressionRatio;
     tif->tif_cleanup = JPEGCleanup;
+#if !defined(FROM_TIF_JPEG_12)
+    tif->tif_wantsfullstrip = TIFFJPEGIsFullStripRequired;
+#endif
 
     tif->tif_defstripsize = JPEGDefaultStripSize;
     tif->tif_deftilesize = JPEGDefaultTileSize;
